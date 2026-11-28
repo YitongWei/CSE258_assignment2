@@ -1,0 +1,14 @@
+# Local standalone version of part 2 (not shared)
+part2_baseline/
+
+# LaTeX build files
+*.aux
+*.log
+*.nav
+*.snm
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.vrb

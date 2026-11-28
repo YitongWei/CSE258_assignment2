@@ -1,0 +1,46 @@
+% Shared look for the whole deck. Change colours or fonts here only.
+\usetheme{moloch}               % maintained fork of metropolis; Overleaf (TeX Live 2024+) has it
+\usepackage[T1]{fontenc}
+\usepackage[sfdefault,lining]{FiraSans}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+
+% Palette (same hex values as figstyle.py, so figures and slides match).
+\definecolor{vizblue}{HTML}{2a78d6}     % series 1 / highlight
+\definecolor{vizorange}{HTML}{eb6834}   % series 2
+\definecolor{vizaqua}{HTML}{1baf7a}     % series 3
+\definecolor{ink2}{HTML}{52514e}        % secondary text
+\setbeamercolor{alerted text}{fg=vizblue}
+\setbeamercolor{progress bar}{fg=vizblue}
+
+% \muted{...}: secondary grey text for notes and sources.
+\newcommand{\muted}[1]{\textcolor{ink2}{#1}}
+
+% \placeholder{...}: grey box marking a slide that still needs content.
+\newcommand{\placeholder}[1]{%
+  \begin{center}
+    \fcolorbox{ink2!40}{ink2!6}{%
+      \parbox[c][0.5\textheight][c]{0.82\textwidth}{\centering\muted{\textbf{TODO}\\[0.4em]#1}}}
+  \end{center}}
+
+% ---------------------------------------------------------------- part title pages
+% The theme's own section page, plus one grey line under the title.
+% In main.tex, before each \section:  \partsubtitle{one-line description}  (leave out for none)
+\newcommand{\partsubtitletext}{}
+\newcommand{\partsubtitle}[1]{\renewcommand{\partsubtitletext}{#1}}
+\makeatletter
+\setbeamertemplate{section page}{%
+  \centering
+  \begin{minipage}{0.7875\linewidth}
+    \raggedright
+    \usebeamercolor[fg]{section title}%
+    \usebeamerfont{section title}%
+    \moloch@sectiontitleformat{\insertsectionhead}\\[-0.5\baselineskip]
+    \usebeamertemplate*{progress bar in section page}
+    \par\vspace{0.5em}
+    {\normalfont\normalsize\muted{\partsubtitletext}}%
+  \end{minipage}
+  \par}
+\makeatother

@@ -1,0 +1,162 @@
+% Part 2 - Baselines (7:00 - 13:00). Figures in figures/baseline/ are built from baseline/outputs.
+
+% 7:00 - 7:45
+\begin{frame}{Two questions before personal taste}
+  \begin{columns}[T]
+    \begin{column}{0.4\textwidth}
+      A personalized model only matters if it beats what is already easy:
+      \begin{enumerate}
+        \item How far does the \alert{user's usual rating} get us, ignoring the recipe?
+        \item How far do \alert{ingredients alone} get us, ignoring who rates?
+      \end{enumerate}
+      \vspace{0.5em}
+      \muted{All six: same rows, same splits, tuned on validation only.}
+    \end{column}
+    \begin{column}{0.57\textwidth}
+      \small
+      \begin{tabular}{@{}lll@{}}
+        \toprule
+        Family & Model & Predicts \\
+        \midrule
+        Constant    & Global mean   & 4.67 for everyone \\
+                    & Always 5      & training median \\
+        User only   & User mean     & user's shrunk average \\
+                    & User median   & user's shrunk median \\
+        Ingredients & Ridge         & TF-IDF $\to$ stars \\
+                    & Ridge + shift & Ridge moved toward 5 \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 7:45 - 8:40
+\begin{frame}{The constant trap: one model, two verdicts}
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}
+      \begin{tabular}{@{}lrrrr@{}}
+        \toprule
+        & \multicolumn{2}{c}{Validation} & \multicolumn{2}{c}{Test} \\
+        \cmidrule(lr){2-3}\cmidrule(l){4-5}
+        Constant & MSE & MAE & MSE & MAE \\
+        \midrule
+        Global mean & \alert{0.374} & 0.472 & \alert{0.402} & 0.477 \\
+        Always 5    & 0.463 & \alert{0.300} & 0.496 & \alert{0.306} \\
+        \bottomrule
+      \end{tabular}
+      \vspace{1em}
+
+      \muted{About 76\% of ratings are five stars.}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{itemize}
+        \item The \alert{mean} minimizes squared error; the \alert{median} minimizes absolute error.
+        \item With a median of 5, ``always 5'' wins MAE and is the \emph{worst} model on MSE.
+        \item We select on \alert{MSE} so that large misses on disliked dishes count, and still report MAE.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 8:40 - 9:45
+\begin{frame}{User habit: a regularized user bias}
+  \[
+    \hat r_{u} \;=\; \frac{\sum_{j} r_{uj} + k\,\mu}{n_u + k}
+    \;=\; \alpha + \beta_u
+    \qquad \muted{\text{(a new recipe has no } \beta_i\text{; } k \text{ plays the role of } \lambda)}
+  \]
+  \vspace{-0.3em}
+  \begin{center}
+    \includegraphics[width=0.86\textwidth]{baseline/k_grid.pdf}
+  \end{center}
+  \vspace{-0.6em}
+  \small Shrinkage pulls short histories toward the global value: MSE 0.352 $\to$ 0.330 at $k=5$.
+  The median version adds $k=2$ pseudo-ratings of 5 before taking the median.
+\end{frame}
+
+% 9:45 - 10:45
+\begin{frame}{Ingredients alone: TF-IDF + Ridge}
+  \begin{columns}[T]
+    \begin{column}{0.4\textwidth}
+      \begin{itemize}
+        \item Each recipe's ingredient list is a document; IDF from \emph{training recipes} only.
+        \item 30 settings: word vs.\ whole-name tokens, \texttt{min\_df}, \(\alpha\).
+        \item Best: word tokens, \(\alpha = 300\).
+        \item Every setting lands within 0.003 MSE; the best is only \alert{0.005} below the global mean.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.58\textwidth}
+      \includegraphics[width=\textwidth]{baseline/ridge_alpha.pdf}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 10:45 - 11:15
+\begin{frame}{What the ingredient weights say}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \centering\small
+      \begin{tabular}{@{}lrlr@{}}
+        \toprule
+        Higher & coef. & Lower & coef. \\
+        \midrule
+        butter       & +0.145 & sprite      & $-$0.245 \\
+        bacon        & +0.143 & tofu        & $-$0.236 \\
+        strawberries & +0.129 & applesauce  & $-$0.229 \\
+        yeast        & +0.122 & substitute  & $-$0.196 \\
+        tortilla     & +0.120 & rice        & $-$0.189 \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{itemize}
+        \item ``Healthy swaps'' (egg / sugar \emph{substitute}, tofu, applesauce) lean lower.
+        \item Effects are small: 68\% of the 2,759 tokens have \(|\text{coef}| < 0.02\).
+        \item Association, not causation; correlated tokens share weight.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 11:15 - 11:50
+\begin{frame}{Tuning Ridge for MAE just recreates ``always 5''}
+  \begin{columns}[c]
+    \begin{column}{0.58\textwidth}
+      \includegraphics[width=\textwidth]{baseline/ridge_shift.pdf}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \begin{itemize}
+        \item Add a constant \(c\) to every prediction, clip to \([1, 5]\).
+        \item The best \(c = +0.65\) pushes \alert{every} prediction to 5.
+        \item No recipe's ingredients are bad enough to move its median rating below five.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 11:50 - 12:45
+\begin{frame}{Test results (11{,}668 first-day reviews)}
+  \begin{center}
+    \includegraphics[width=0.92\textwidth]{baseline/test_results.pdf}
+  \end{center}
+  \vspace{-0.6em}
+  \small Bars: 95\% CI from resampling users. Same ranking as validation on both metrics.
+  Ridge + shift is identical to ``always 5'' and omitted.
+\end{frame}
+
+% 12:45 - 13:00
+\begin{frame}{The bar for personal taste}
+  \begin{itemize}
+    \item \alert{The user's habit beats the recipe's ingredients}: user mean cuts test MSE by 0.049 vs.\ the global mean; ingredient Ridge by 0.006.
+    \item \alert{Metrics disagree}: mean-type models win MSE, median-type models win MAE.
+    \item Ingredients alone never move a prediction off five under MAE.
+  \end{itemize}
+  \vspace{1em}
+  \begin{center}
+    \Large Bar to beat: \alert{test MSE 0.354} \muted{(user mean)}
+  \end{center}
+  \vspace{0.3em}
+  \begin{center}
+    \muted{Next: combining user habit with ingredient taste.}
+  \end{center}
+\end{frame}
