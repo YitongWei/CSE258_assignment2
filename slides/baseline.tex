@@ -1,6 +1,6 @@
 % Part 2 - Baselines (7:00 - 13:00). Figures in figures/baseline/ are built from baseline/outputs.
 
-% 7:00 - 7:45
+% 7:10 - 7:35
 \begin{frame}{Two questions before personal taste}
   \begin{columns}[T]
     \begin{column}{0.4\textwidth}
@@ -30,7 +30,7 @@
   \end{columns}
 \end{frame}
 
-% 7:45 - 8:40
+% 7:35 - 8:15
 \begin{frame}{The constant trap: one model, two verdicts}
   \begin{columns}[T]
     \begin{column}{0.53\textwidth}
@@ -58,7 +58,7 @@
   \end{columns}
 \end{frame}
 
-% 8:40 - 9:45
+% 8:15 - 9:05
 \begin{frame}{User habit: a regularized user bias}
   \[
     \hat r_{u} \;=\; \frac{\sum_{j} r_{uj} + k\,\mu}{n_u + k}
@@ -74,15 +74,19 @@
   The median version adds $k=2$ pseudo-ratings of 5 before taking the median.
 \end{frame}
 
-% 9:45 - 10:45
+% 9:05 - 9:50
 \begin{frame}{Ingredients alone: TF-IDF + Ridge}
+  \[
+    \min_{b,\,w}\; \sum_{(u,i)\in\text{train}} \bigl(r_{ui} - b - w^{\top} x_i\bigr)^2 + \alpha\,\lVert w\rVert^2
+    \qquad \muted{(x_i\text{: TF-IDF of recipe } i\text{'s ingredients)}}
+  \]
+  \vspace{-0.5em}
   \begin{columns}[T]
     \begin{column}{0.4\textwidth}
       \begin{itemize}
-        \item Each recipe's ingredient list is a document; IDF from \emph{training recipes} only.
-        \item 30 settings: word vs.\ whole-name tokens, \texttt{min\_df}, \(\alpha\).
-        \item Best: word tokens, \(\alpha = 300\).
-        \item Every setting lands within 0.003 MSE; the best is only \alert{0.005} below the global mean.
+        \item Ingredient list = document; IDF from \emph{training recipes} only.
+        \item 30 settings (tokens, \texttt{min\_df}, \(\alpha\)); best: word tokens, \(\alpha = 300\).
+        \item All within 0.003 MSE; best is only \alert{0.005} below the global mean.
       \end{itemize}
     \end{column}
     \begin{column}{0.58\textwidth}
@@ -91,7 +95,7 @@
   \end{columns}
 \end{frame}
 
-% 10:45 - 11:15
+% 9:50 - 10:05
 \begin{frame}{What the ingredient weights say}
   \begin{columns}[T]
     \begin{column}{0.5\textwidth}
@@ -118,7 +122,7 @@
   \end{columns}
 \end{frame}
 
-% 11:15 - 11:50
+% 10:05 - 10:30
 \begin{frame}{Tuning Ridge for MAE just recreates ``always 5''}
   \begin{columns}[c]
     \begin{column}{0.58\textwidth}
@@ -134,7 +138,81 @@
   \end{columns}
 \end{frame}
 
-% 11:50 - 12:45
+% 10:30 - 11:05
+\begin{frame}[fragile]{Code: the baselines}
+  \begin{columns}[T]
+    \begin{column}{0.63\textwidth}
+\begin{lstlisting}
+def predict_user_mean(counts, users, mu, k):
+    c = counts.to_numpy(float)     # users x 5 star counts
+    est = (c @ STARS + k * mu) / (c.sum(axis=1) + k)
+    return (pd.Series(est, index=counts.index)
+              .reindex(users).fillna(mu))  # unseen -> mu
+# user median: same counts + k pseudo-ratings of 5, then median
+
+def fit_ridge(fit_df, eval_df, analyzer, min_df, alpha):
+    vec = TfidfVectorizer(analyzer=ANALYZERS[analyzer],
+                          min_df=min_df)
+    # vocabulary + IDF from unique training recipes only
+    vec.fit(fit_df.drop_duplicates("recipe_id")["ingredients"])
+    model = Ridge(alpha=alpha, solver="sparse_cg")
+    model.fit(vec.transform(fit_df["ingredients"]),
+              fit_df["rating"])
+    return model.predict(vec.transform(eval_df["ingredients"]))
+\end{lstlisting}
+      \vspace{0.2em}
+      \muted{\footnotesize Condensed from \texttt{baseline/baseline.ipynb}.}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \small
+      \begin{itemize}
+        \item Star counts built once; each \(k\) is one matrix product, so the whole \(k\) grid is instant.
+        \item Users with no history fall back to the global mean.
+        \item IDF never sees validation or test recipes.
+        \item Sparse solver: all 30 Ridge fits take about 2 minutes.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 11:05 - 11:35
+\begin{frame}[fragile]{Code: evaluation protocol}
+  \begin{columns}[T]
+    \begin{column}{0.63\textwidth}
+\begin{lstlisting}
+def load_stage(stage):
+    train = read_split("train")
+    val = read_split("validation")
+    if stage == "val":    # tune every setting here
+        return train, val[val["is_cold_start_eval"] == 1]
+    if stage == "test":   # refit on train + validation
+        return (pd.concat([train, val]),
+                read_split("test_features"))
+
+test_preds = predict_all(fit_df, test_df, params)  # frozen
+write_predictions(...)                 # saved first,
+test_df = attach_test_labels(test_df)  # labels read last
+
+def bootstrap_ci(row_loss, users, n_boot=1000):
+    g = pd.Series(row_loss).groupby(users)  # per user
+    s, n = g.sum().to_numpy(), g.count().to_numpy()
+    idx = rng.integers(0, len(s), size=(n_boot, len(s)))
+    return np.percentile(s[idx].sum(1) / n[idx].sum(1),
+                         [2.5, 97.5])
+\end{lstlisting}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \small
+      \begin{itemize}
+        \item \alert{Validation stage}: fit on train, score validation cold-start rows, pick \(k\), Ridge settings, shift.
+        \item \alert{Test stage}: same code, settings frozen; labels read only after predictions are written.
+        \item CI resamples \emph{users}, not reviews: one user's reviews are not independent.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 11:35 - 12:15
 \begin{frame}{Test results (11{,}668 first-day reviews)}
   \begin{center}
     \includegraphics[width=0.92\textwidth]{baseline/test_results.pdf}
@@ -144,19 +222,27 @@
   Ridge + shift is identical to ``always 5'' and omitted.
 \end{frame}
 
-% 12:45 - 13:00
-\begin{frame}{The bar for personal taste}
-  \begin{itemize}
-    \item \alert{The user's habit beats the recipe's ingredients}: user mean cuts test MSE by 0.049 vs.\ the global mean; ingredient Ridge by 0.006.
-    \item \alert{Metrics disagree}: mean-type models win MSE, median-type models win MAE.
-    \item Ingredients alone never move a prediction off five under MAE.
-  \end{itemize}
-  \vspace{1em}
+% 12:15 - 13:00
+\begin{frame}{Discussion: what the baselines can and cannot do}
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.2\textwidth}
+                    >{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}@{}}
+    \toprule
+    Baseline & Cost & Strength & Limitation \\
+    \midrule
+    Constants & none & floor for each metric & ignore user and recipe \\
+    \addlinespace
+    User mean / median & one pass over star counts & strongest signal; \(k\) tames short histories & same score for every new recipe \\
+    \addlinespace
+    Ingredient Ridge & 30 sparse fits, \(\approx\)2 min & interpretable; works for any recipe & weak signal; blind to who rates \\
+    \bottomrule
+  \end{tabular}
+  \vspace{1.2em}
   \begin{center}
     \Large Bar to beat: \alert{test MSE 0.354} \muted{(user mean)}
   \end{center}
-  \vspace{0.3em}
+  \vspace{0.2em}
   \begin{center}
-    \muted{Next: combining user habit with ingredient taste.}
+    \muted{Next: can matching a user's taste to the ingredients beat it?}
   \end{center}
 \end{frame}

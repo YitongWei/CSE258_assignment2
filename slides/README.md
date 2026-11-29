@@ -12,6 +12,7 @@
 | `baseline.tex` | Part 2：Baselines（7:00–13:00），已完成 | baseline |
 | `personalization.tex` | Part 3：个性化模型、统一比较、相关工作与结论（13:00–20:00） | 个性化 |
 | `figures/<部分>/` | 各部分的图，例如 `figures/baseline/`，引用时写 `\includegraphics{baseline/k_grid.pdf}` | 各自 |
+| `scripts/` | 各部分讲稿，例如 `scripts/baseline_scripts.md`，每人一个文件 | 各自 |
 | `figstyle.py` | 统一的 matplotlib 风格，颜色与 `theme.tex` 一致 | — |
 
 `wyt.tex` 和 `personalization.tex` 目前只有一页灰色 TODO 框，加上自己的 frame 后删掉它即可。
@@ -28,6 +29,7 @@ TeX Live 2024 及以上，运行 `latexmk -pdf main.tex`。
 ## 约定
 
 - 强调用 `\alert{...}`（蓝色），次要说明用 `\muted{...}`（灰色）。
+- 代码用 `\begin{lstlisting} ... \end{lstlisting}`（Python 高亮已在 `theme.tex` 设好），所在 frame 要写成 `\begin{frame}[fragile]{标题}`。示例见 `baseline.tex` 的两页 Code。
 - 表格用 `booktabs`（`\toprule` / `\midrule` / `\bottomrule`），不加竖线。
 - 图用 `figstyle.py` 画，存成 PDF：半页宽 `figsize=(6, 3.2)`，整页宽 `(9.5, 3.2)`。颜色按蓝、橙、绿的顺序使用；要突出某一项时，它用蓝色，其余用 `MUTED` 灰色。
 - 数字以 `baseline/outputs/`、`personalization/outputs/` 里的结果为准，与 notebook 一致。
