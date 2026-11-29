@@ -334,31 +334,29 @@ pred = fit_predict_c(train_feats, val_feats, y, cfg)
 \end{frame}
 
 % 19:10 - 19:35
-\begin{frame}{Related work}
+\begin{frame}{Related work: content helps, but user bias dominates}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
       \small
-      \textbf{Personalized recipe generation}
-      \begin{itemize}
-        \item Majumder et al. (2019) use Food.com histories to generate personalized recipes.
-        \item Their output is recipe text; ours is a held-out star rating on a new item.
-      \end{itemize}
-      \vspace{0.4em}
-      \textbf{Content for item cold start}
-      \begin{itemize}
-        \item Van den Oord et al. (2013) infer cold-start music representations from audio.
-        \item Ingredients play the same role here: content is available before ratings arrive.
-      \end{itemize}
+      \textbf{Majumder et al. (2019)}
+
+      Food.com histories condition personalized recipe generation. The output is recipe text.
+      \vspace{0.8em}
+
+      \textbf{Van den Oord et al. (2013)}
+
+      Audio predicts collaborative song factors when usage data is missing. This supports content features for item cold start.
     \end{column}
     \begin{column}{0.48\textwidth}
       \small
-      \textbf{How our evaluation differs}
+      \textbf{Comparison with our result}
       \begin{itemize}
-        \item We predict explicit star ratings rather than generate recipes or learn a general item embedding.
-        \item Every feature uses information available before the common calendar cutoff.
-        \item The test set contains first-day reviews of recipes unseen during training.
-        \item We compare models with review-weighted MSE and MAE.
+        \item Like prior work, we combine user history with content available before item feedback.
+        \item We predict explicit stars using a common cutoff and first-day reviews.
+        \item Ingredients reduce MSE by only \alert{1.30\%} beyond user mean. Content helps, but rating bias dominates.
       \end{itemize}
+      \vspace{0.35em}
+      \muted{Their numerical results are not directly comparable because the outputs and metrics differ.}
     \end{column}
   \end{columns}
   \vfill
