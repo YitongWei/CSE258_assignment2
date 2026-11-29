@@ -1,7 +1,413 @@
 % Part 3 - Personalized models, evaluation and related work (13:00 - 20:00).
-% Add one \begin{frame}...\end{frame} per slide and delete the TODO frame below.
-% Put figures in figures/personalization/ and include them as \includegraphics{personalization/<name>.pdf}.
 
-\begin{frame}{Part 3: Personalized models}
-  \placeholder{Slides for part 3 go here.}
+% 13:10 - 13:40
+\begin{frame}{What personalization adds}
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      The strongest baseline knows a user's rating level, but not which recipes they prefer:
+      \[
+        \hat r_{ui} = \underbrace{\hat\mu_u}_{\text{usual rating}}
+        + \underbrace{\Delta(u,i)}_{\text{recipe-specific adjustment}}.
+      \]
+      \vspace{0.3em}
+      \begin{itemize}
+        \item The user has rating history.
+        \item The recipe has no earlier ratings.
+        \item Ingredients must explain the adjustment.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \small
+      \begin{tabular}{@{}lcc@{}}
+        \toprule
+        New recipe & User mean & Personalized \\
+        \midrule
+        Cake  & 4.7 & 4.9 \\
+        Salad & 4.7 & 4.3 \\
+        \bottomrule
+      \end{tabular}
+      \vspace{0.8em}
+
+      \muted{Illustration: the user-only model cannot separate the two recipes.}
+      \vspace{1.2em}
+
+      \begin{center}
+        \Large Bar to beat: \alert{test MSE 0.35364}
+
+        \normalsize\muted{shrunk user mean}
+      \end{center}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 13:40 - 14:25
+\begin{frame}{A taste profile from rating residuals}
+  \small
+  \begin{enumerate}
+    \item Represent each recipe by its ingredients:
+      \[
+        x_i = \operatorname{SVD}_{128}\!\left(\operatorname{TFIDF}(\text{ingredients}_i)\right).
+      \]
+    \item Build a user vector from ratings above or below that user's normal level:
+      \[
+        p_u = \operatorname{normalize}\!\left(\sum_{j\in H_u}(r_{uj}-\hat\mu_u)x_j\right).
+      \]
+    \item Compare the new recipe with the profile, shrinking short histories:
+      \[
+        s_{ui}=\cos(p_u,x_i)\frac{n_u}{n_u+k}.
+      \]
+  \end{enumerate}
+  \vspace{0.3em}
+  \begin{center}
+    \muted{Above-normal ratings pull the profile toward those ingredients; below-normal ratings push it away.}
+  \end{center}
+\end{frame}
+
+% 14:25 - 15:05
+\begin{frame}{Features available at prediction time}
+  \begin{center}
+    \begin{tikzpicture}[>=Latex, node distance=0.65cm, every node/.style={font=\small}]
+      \node[draw, rounded corners, fill=ink2!5, minimum width=3.0cm, minimum height=0.85cm] (hist) {user's past ratings};
+      \node[draw, rounded corners, fill=ink2!5, minimum width=2.0cm, minimum height=0.85cm, right=of hist] (cut) {cutoff};
+      \node[draw, rounded corners, fill=vizblue!8, minimum width=3.0cm, minimum height=0.85cm, right=of cut] (new) {unseen recipe};
+      \draw[->, thick, color=ink2] (hist) -- (cut);
+      \draw[->, thick, color=ink2] (cut) -- (new);
+      \node[below=0.15cm of hist, color=ink2] {build a frozen profile};
+      \node[below=0.15cm of new, color=ink2] {ingredients only};
+    \end{tikzpicture}
+  \end{center}
+  \vspace{0.5em}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \small
+      \begin{tabular}{@{}ll@{}}
+        \toprule
+        Feature & Meaning \\
+        \midrule
+        \texttt{user\_mean}   & smoothed rating level \\
+        \texttt{sim}          & taste--recipe similarity \\
+        \texttt{log\_n}       & log history length \\
+        \texttt{n\_hist}      & raw history length \\
+        \texttt{global\_ridge}& ingredient-only estimate \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \begin{itemize}
+        \item Training rows use only earlier ratings from that user.
+        \item Validation and test profiles stop at their fitting cutoff.
+        \item The frozen TF-IDF/SVD encoder transforms unseen recipes.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 15:05 - 15:45
+\begin{frame}{Models A, B and C}
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.08\textwidth}
+                      >{\raggedright\arraybackslash}p{0.29\textwidth}
+                      >{\raggedright\arraybackslash}p{0.27\textwidth}
+                      >{\raggedright\arraybackslash}p{0.27\textwidth}@{}}
+    \toprule
+    Model & Prediction & Strength & Limitation \\
+    \midrule
+    A & Ridge predicts the absolute rating & simple linear combination; strong MSE & one global linear adjustment \\
+    \addlinespace
+    B & user mean / median plus a Ridge residual & can target MAE with a shifted residual & good MAE, much weaker MSE \\
+    \addlinespace
+    \alert{C} & user mean plus a gradient-boosted residual & nonlinear interactions between taste, history, and content & more complex; small gain over A \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.9em}
+  \begin{center}
+    \(
+      \hat r^C_{ui} = \operatorname{clip}\!\left(
+      \hat\mu_u + \operatorname{HGB}(\text{features}_{ui}),,1,,5\right)
+    \)
+  \end{center}
+  \vspace{0.2em}
+  \muted{C also uses \(s\log(1+n)\), ingredient score minus user mean, and \(|s|\).}
+\end{frame}
+
+% 15:45 - 16:25
+\begin{frame}[fragile]{Code: taste profile and similarity}
+  \begin{columns}[T]
+    \begin{column}{0.62\textwidth}
+\begin{lstlisting}
+# one frozen profile per user
+mu = shrunk_user_mean(sum_r, n, global_mean, user_mean_k)
+sum_x  = recipe_vectors.sum(axis=0)
+sum_rx = (recipe_vectors * ratings[:, None]).sum(axis=0)
+taste = sum_rx - mu * sum_x
+taste /= max(np.linalg.norm(taste), 1e-12)
+
+# score an unseen recipe
+x_norm = np.linalg.norm(recipe_x)
+s = np.dot(taste, recipe_x) / max(x_norm, 1e-12)
+sim = s * n / (n + sim_k)
+\end{lstlisting}
+      \muted{\footnotesize Condensed from \texttt{personalization/features.py}.}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \small
+      \begin{itemize}
+        \item Residual ratings separate taste from rating generosity.
+        \item Normalization makes the feature cosine-based.
+        \item Short histories receive less influence.
+        \item Evaluation labels never enter the profile.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 16:25 - 17:05
+\begin{frame}[fragile]{Model C: residual learning and tuning}
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+\begin{lstlisting}
+class ModelC:
+    def fit(self, feats, y):
+        base = feats["user_mean"].to_numpy(float)
+        self.model.fit(self._X(feats), y - base)
+        return self
+
+    def predict(self, feats):
+        base = feats["user_mean"].to_numpy(float)
+        delta = self.model.predict(self._X(feats))
+        return np.clip(base + delta, 1, 5)
+
+# select every setting on validation MSE
+pred = fit_predict_c(train_feats, val_feats, y, cfg)
+\end{lstlisting}
+      \muted{\footnotesize Condensed from \texttt{personalization/models.py} and \texttt{run\_model\_c.py}.}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \small
+      \begin{tabular}{@{}lr@{}}
+        \toprule
+        Setting & Selected \\
+        \midrule
+        similarity shrink (k) & 20 \\
+        max depth & 4 \\
+        learning rate & 0.05 \\
+        iterations & 200 \\
+        minimum leaf & 50 \\
+        L2 penalty & 0 \\
+        \bottomrule
+      \end{tabular}
+      \vspace{0.8em}
+
+      \muted{24 Model C configurations; test settings remain frozen.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 17:05 - 17:45
+\begin{frame}{Validation selects C for MSE}
+  \begin{columns}[T]
+    \begin{column}{0.61\textwidth}
+      \begin{tabular}{@{}lrrl@{}}
+        \toprule
+        Model & MSE & MAE & Tuned for \\
+        \midrule
+        User mean & 0.33009 & 0.38949 & baseline \\
+        A & 0.32532 & 0.37817 & MSE \\
+        B & 0.41921 & \alert{0.28592} & MAE \\
+        \alert{C} & \alert{0.32443} & 0.37794 & MSE \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \begin{itemize}
+        \item C wins the primary validation metric.
+        \item B's low MAE comes with much larger squared errors.
+        \item C beats A by only \alert{0.00089} MSE: nonlinearity adds little on validation.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{1.0em}
+  \begin{center}
+    \Large Selection rule: \alert{lowest validation MSE}
+  \end{center}
+\end{frame}
+
+% 17:45 - 18:35
+\begin{frame}{Test result: a small, measurable gain}
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \begin{tabular}{@{}lr@{}}
+        \toprule
+        Model & Test MSE \\
+        \midrule
+        Ingredient Ridge & 0.39585 \\
+        User mean & 0.35364 \\
+        A & 0.34955 \\
+        \alert{C} & \alert{0.34906} \\
+        \bottomrule
+      \end{tabular}
+      \vspace{1.1em}
+
+      \begin{center}
+        \Large \alert{1.30\% lower MSE}
+
+        \normalsize than user mean
+      \end{center}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Paired user bootstrap}
+      \vspace{0.35em}
+
+      \scriptsize
+      \begin{tabular}{@{}lrr@{}}
+        \toprule
+        Pair & MSE gain & 95\% CI \\
+        \midrule
+        User mean $-$ C & 0.0046 & [0.0018, 0.0073] \\
+        A $-$ C         & 0.0005 & [$-$0.0009, 0.0023] \\
+        \bottomrule
+      \end{tabular}
+      \vspace{0.45em}
+
+      \small
+      \begin{itemize}
+        \item The user-mean gain survives paired user bootstrap.
+        \item The A--C interval crosses zero.
+      \end{itemize}
+      \muted{A also has slightly lower test MAE: 0.38478 vs. 0.38648.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 18:35 - 19:10
+\begin{frame}{Why the gain is small}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering\small Gain by observed rating
+      \begin{tikzpicture}
+        \begin{axis}[
+          width=\textwidth,height=4.0cm,
+          ybar,bar width=10pt,
+          symbolic x coords={1,2,3,4,5},xtick={1,2,3,4,5},
+          ymin=-0.17,ymax=0.03,
+          ytick={-0.15,-0.10,-0.05,0},
+          ylabel={user mean MSE $-$ C MSE},
+          ylabel style={font=\scriptsize},
+          tick label style={font=\scriptsize},
+          yticklabel style={/pgf/number format/fixed,/pgf/number format/precision=2},
+          grid=major,grid style={ink2!12},
+          axis lines*=left,
+        ]
+          \addplot[fill=vizorange,draw=vizorange] coordinates {(1,-0.0630) (2,-0.1560) (3,-0.0324) (4,-0.0251)};
+          \addplot[fill=vizblue,draw=vizblue] coordinates {(5,0.0158)};
+          \draw[ink2,thin] (axis cs:1,0) -- (axis cs:5,0);
+        \end{axis}
+      \end{tikzpicture}
+      \muted{Positive means C is better.}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering\small Gain by prior reviews
+      \begin{tikzpicture}
+        \begin{axis}[
+          width=\textwidth,height=4.0cm,
+          ybar,bar width=10pt,
+          symbolic x coords={1--4,5--19,20--99,100+},xtick={1--4,5--19,20--99,100+},
+          ymin=-0.004,ymax=0.007,
+          ytick={-0.003,0,0.003,0.006},
+          tick label style={font=\scriptsize},
+          yticklabel style={/pgf/number format/fixed,/pgf/number format/precision=3},
+          grid=major,grid style={ink2!12},
+          scaled y ticks=false,
+          axis lines*=left,
+        ]
+          \addplot[fill=vizorange,draw=vizorange] coordinates {(1--4,-0.0029)};
+          \addplot[fill=vizblue,draw=vizblue] coordinates {(5--19,0.0024) (20--99,0.0036) (100+,0.0056)};
+          \draw[ink2,thin] (axis cs:1--4,0) -- (axis cs:100+,0);
+        \end{axis}
+      \end{tikzpicture}
+      \muted{Longer histories give more reliable taste profiles.}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \small
+  \textbf{Dataset limitation:} 76\% of reviews are five stars, so a user's rating generosity dominates. The shrunk user mean captures most of that signal before recipe content enters. Model C mainly adds a small correction for five-star reviews and users with longer histories.
+\end{frame}
+
+% 19:10 - 19:35
+\begin{frame}{Related work}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \small
+      \textbf{Personalized recipe generation}
+      \begin{itemize}
+        \item Majumder et al. (2019) use Food.com histories to generate personalized recipes.
+        \item Their output is recipe text; ours is a held-out star rating on a new item.
+      \end{itemize}
+      \vspace{0.4em}
+      \textbf{Content for item cold start}
+      \begin{itemize}
+        \item Van den Oord et al. (2013) infer cold-start music representations from audio.
+        \item Ingredients play the same role here: content is available before ratings arrive.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \small
+      \textbf{How our evaluation differs}
+      \begin{itemize}
+        \item We predict explicit star ratings rather than generate recipes or learn a general item embedding.
+        \item Every feature uses information available before the common calendar cutoff.
+        \item The test set contains first-day reviews of recipes unseen during training.
+        \item We compare models with review-weighted MSE and MAE.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vfill
+  \muted{\scriptsize Majumder et al., EMNLP-IJCNLP 2019. Van den Oord et al., NeurIPS 2013.}
+\end{frame}
+
+% 19:35 - 20:00
+\begin{frame}{Final answer}
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \textbf{Test MSE}
+      \vspace{0.5em}
+
+      \begin{center}
+        \begin{tikzpicture}
+          \begin{axis}[
+            width=\textwidth,height=3.8cm,
+            ybar,bar width=22pt,
+            symbolic x coords={User mean,Model C},xtick=data,
+            enlarge x limits=0.38,
+            ymin=0.345,ymax=0.357,
+            ytick={0.346,0.350,0.354},
+            tick label style={font=\scriptsize},
+            yticklabel style={/pgf/number format/fixed,/pgf/number format/precision=3},
+            nodes near coords,
+            every node near coord/.append style={font=\scriptsize,/pgf/number format/fixed,/pgf/number format/precision=5},
+            grid=major,grid style={ink2!12},
+            axis lines*=left,
+          ]
+            \addplot[fill=ink2!35,draw=ink2!35] coordinates {(User mean,0.35364)};
+            \addplot[fill=vizblue,draw=vizblue] coordinates {(Model C,0.34906)};
+          \end{axis}
+        \end{tikzpicture}
+
+        \alert{1.30\% lower MSE}
+      \end{center}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \small
+      \textbf{Answer to the research question}
+      \begin{itemize}
+        \setlength{\itemsep}{0.2em}
+        \item User rating bias provides most of the predictive signal in this five-star-heavy dataset.
+        \item Ingredient and taste features add a small but measurable improvement over user mean.
+        \item The improvement comes mainly from five-star outcomes and users with longer histories.
+        \item Lower ratings remain the main failure case.
+      \end{itemize}
+      \vspace{0.15em}
+      \muted{\scriptsize Future work: balanced objectives, richer recipe metadata, and time-varying user profiles.}
+    \end{column}
+  \end{columns}
 \end{frame}

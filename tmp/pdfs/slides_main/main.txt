@@ -1,0 +1,272 @@
+Can ingredients predict how an existing user will rate a new
+recipe?
+CSE 258R Assignment 2 · Food.com item cold start
+
+Name 1 · Name 2 · Name 3
+UC San Diego
+
+Fall 2026
+Opening and data protocol
+
+The prediction task, the data, and a calendar that keeps the
+future out
+Part 1: Opening and data protocol
+
+
+
+
+                                     TODO
+                            Slides for part 1 go here.
+
+
+
+
+                                                         1
+Baselines
+
+How far user habits and ingredients get on their own
+Two questions before personal taste
+
+
+
+  A personalized model only           Family        Model           Predicts
+  matters if it beats what is
+                                      Constant      Global mean     4.67 for everyone
+  already easy:
+                                                    Always 5        training median
+   1. How far does the user’s         User only     User mean       user’s shrunk average
+      usual rating get us, ignoring                 User median     user’s shrunk median
+      the recipe?                     Ingredients   Ridge           TF-IDF → stars
+                                                    Ridge + shift   Ridge moved toward 5
+   2. How far do ingredients
+      alone get us, ignoring who
+      rates?
+
+  All six: same rows, same splits,
+  tuned on validation only.
+
+                                                                                            2
+The constant trap: one model, two verdicts
+
+
+
+
+                   Validation        Test         • The mean minimizes squared
+                                                    error; the median minimizes
+  Constant        MSE     MAE     MSE       MAE
+                                                    absolute error.
+  Global mean    0.374   0.472   0.402   0.477    • With a median of 5, “always 5”
+  Always 5       0.463   0.300   0.496   0.306      wins MAE and is the worst
+                                                    model on MSE.
+  About 76% of ratings are five stars.            • We select on MSE so that large
+                                                    misses on disliked dishes
+                                                    count, and still report MAE.
+
+
+
+                                                                                     3
+User habit: a regularized user bias
+
+
+             P
+                   j ruj + k µ
+    r̂u =                        = α + βu            (a new recipe has no βi ; k plays the role of λ)
+                   nu + k
+
+                        User mean: validation    MSE                      User median: validation   MAE
+                                        global mean (k → ∞)   0.300                          always 5 (k → ∞)
+            0.37
+            0.36                                              0.295
+            0.35                                              0.290
+            0.34
+                                       k=5                    0.285             k=2
+            0.33
+                    0    1    2 3 5 10 20 50                          0     1    2 3 5 10 20 50
+                              k (pseudo-ratings)                                 k (pseudo-ratings)
+   Shrinkage pulls short histories toward the global value: MSE 0.352 → 0.330 at k = 5. The
+   median version adds k = 2 pseudo-ratings of 5 before taking the median.
+                                                                                                                4
+Ingredients alone: TF-IDF + Ridge
+
+
+
+                                            2
+                                                 + α ∥w∥2
+               X
+    min                   rui − b − w⊤ xi                                    (xi : TF-IDF of recipe i’s ingredients)
+     b, w
+            (u,i)∈train
+
+
+    • Ingredient list = document;                                             global mean
+      IDF from training recipes
+                                                                     0.374
+                                                                                       word tokens          whole names
+
+
+
+
+                                                    validation MSE
+      only.                                                          0.373
+    • 30 settings (tokens, min_df,                                   0.372
+      α); best: word tokens,                                         0.371                                          whole names
+      α = 300.                                                       0.370                                          word tokens
+    • All within 0.003 MSE; best is
+                                                                             101               102                103
+      only 0.005 below the global                                                           alpha (L2 strength)
+      mean.
+                                                                                                                                  5
+What the ingredient weights say
+
+
+
+
+  Higher          coef.   Lower         coef.   • “Healthy swaps” (egg / sugar
+  butter         +0.145   sprite       −0.245     substitute, tofu, applesauce)
+  bacon          +0.143   tofu         −0.236     lean lower.
+  strawberries   +0.129   applesauce   −0.229   • Effects are small: 68% of the
+  yeast          +0.122   substitute   −0.196     2,759 tokens have |coef| < 0.02.
+  tortilla       +0.120   rice         −0.189
+                                                • Association, not causation;
+                                                  correlated tokens share weight.
+
+
+
+
+                                                                                     6
+Tuning Ridge for MAE just recreates “always 5”
+
+
+
+
+                                                                    best c = +0.65
+                   1.0                                                               • Add a constant c to every
+  validation MAE
+
+
+
+
+                                                                                       prediction, clip to [1, 5].
+                   0.8
+                                                                                     • The best c = +0.65 pushes
+                   0.6                                                                 every prediction to 5.
+                   0.4                                                               • No recipe’s ingredients are
+                           always 5
+                                                                                       bad enough to move its
+                         −1.0         − 0.5       0.0         0.5          1.0
+                                shift c added to every Ridge prediction                median rating below five.
+
+
+
+
+                                                                                                                     7
+Code: the baselines
+
+
+  def predict_user_mean(counts, users, mu, k):
+                                                                    • Star counts built once;
+      c = counts.to_numpy(float)     # users x 5 star counts
+      est = (c @ STARS + k * mu) / (c.sum(axis=1) + k)                each k is one matrix
+      return (pd.Series(est, index=counts.index)                      product, so the whole k
+                .reindex(users).fillna(mu)) # unseen -> mu            grid is instant.
+  # user median: same counts + k pseudo-ratings of 5, then median
+                                                                    • Users with no history fall
+  def fit_ridge(fit_df, eval_df, analyzer, min_df, alpha):
+      vec = TfidfVectorizer(analyzer=ANALYZERS[analyzer],
+                                                                      back to the global mean.
+                            min_df=min_df)                          • IDF never sees validation
+      # vocabulary + IDF from unique training recipes only
+      vec.fit(fit_df.drop_duplicates("recipe_id")["ingredients"])
+                                                                      or test recipes.
+      model = Ridge(alpha=alpha, solver="sparse_cg")
+                                                                    • Sparse solver: all 30
+      model.fit(vec.transform(fit_df["ingredients"]),
+                fit_df["rating"])                                     Ridge fits take about 2
+      return model.predict(vec.transform(eval_df["ingredients"]))     minutes.
+  Condensed from baseline/baseline.ipynb.
+
+                                                                                                   8
+Code: evaluation protocol
+
+
+  def load_stage(stage):
+                                                               • Validation stage: fit on
+      train = read_split("train")
+      val = read_split("validation")                             train, score validation
+      if stage == "val":    # tune every setting here            cold-start rows, pick k,
+          return train, val[val["is_cold_start_eval"] == 1]      Ridge settings, shift.
+      if stage == "test":   # refit on train + validation
+          return (pd.concat([train, val]),                     • Test stage: same code,
+                  read_split("test_features"))
+                                                                 settings frozen; labels
+  test_preds = predict_all(fit_df, test_df, params) # frozen     read only after
+  write_predictions(...)                 # saved first,          predictions are written.
+  test_df = attach_test_labels(test_df) # labels read last
+                                                               • CI resamples users, not
+  def bootstrap_ci(row_loss, users, n_boot=1000):                reviews: one user’s
+      g = pd.Series(row_loss).groupby(users) # per user
+                                                                 reviews are not
+      s, n = g.sum().to_numpy(), g.count().to_numpy()
+      idx = rng.integers(0, len(s), size=(n_boot, len(s)))       independent.
+      return np.percentile(s[idx].sum(1) / n[idx].sum(1),
+                           [2.5, 97.5])
+
+
+                                                                                            9
+Test results (11,668 first-day reviews)
+
+
+
+
+                             Test MSE (primary)                          Test MAE
+        User mean (k=5)         0.354                                                 0.403
+
+       User median (k=2)                        0.445                 0.294
+
+         Ingredient Ridge               0.396                                                 0.466
+
+                Always 5                                0.496           0.306
+
+            Global mean                 0.402                                                  0.477
+                       0.3     0.4          0.5           0.6   0.3             0.4           0.5
+   Bars: 95% CI from resampling users. Same ranking as validation on both metrics. Ridge +
+   shift is identical to “always 5” and omitted.
+
+
+
+                                                                                                       10
+Discussion: what the baselines can and cannot do
+
+
+   Baseline           Cost                 Strength                 Limitation
+   Constants          none                 floor for each metric    ignore user and
+                                                                    recipe
+   User mean /        one pass over        strongest signal; k      same score for every
+   median             star counts          tames short histories    new recipe
+   Ingredient Ridge   30 sparse fits, ≈2   interpretable; works     weak signal; blind to
+                      min                  for any recipe           who rates
+
+
+
+                  Bar to beat: test MSE 0.354 (user mean)
+
+                 Next: can matching a user’s taste to the ingredients beat it?
+
+
+                                                                                            11
+Personalized models
+
+Taste profiles, models A / B / C, evaluation and related work
+Part 3: Personalized models
+
+
+
+
+                                        TODO
+                              Slides for part 3 go here.
+
+
+
+
+                                                           12
+
