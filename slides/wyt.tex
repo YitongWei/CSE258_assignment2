@@ -1,7 +1,139 @@
-% Part 1 - Opening and data protocol (0:00 - 7:00).
-% Add one \begin{frame}...\end{frame} per slide and delete the TODO frame below.
-% Put figures in figures/wyt/ and include them as \includegraphics{wyt/<name>.pdf}.
+% Opening and data (0:00--7:00). The team roster is set in main.tex.
 
-\begin{frame}{Part 1: Opening and data protocol}
-  \placeholder{Slides for part 1 go here.}
+\begin{frame}{Presentation outline}
+  \renewcommand{\arraystretch}{1.65}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.62\linewidth}@{}}
+    \textbf{1 Introduction} & Predict a returning user's rating for a recipe with no ratings yet. \\
+    \textbf{2 Data} & Clean Food.com reviews and construct a chronological cold-start test. \\
+    \textbf{3 Baselines} & Compare population averages, user habits, and ingredients alone. \\
+    \textbf{4 Personalized models} & Combine ingredients with personal taste and examine the errors.
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Introduction: What are we predicting?}
+  \noindent{\Large How many stars will a returning user give\\ to a recipe with no prior ratings?}
+  \vspace{1em}
+
+  \renewcommand{\arraystretch}{1.45}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.69\linewidth}@{}}
+    \textbf{One example} & One user--recipe review \\
+    \textbf{Available inputs} & The user's earlier ratings and the new recipe's ingredients \\
+    \textbf{Observed target} & The user's actual rating on the recipe's first observed valid rating day \\
+    \textbf{Model output} & A numerical estimate on the 1--5 star scale
+  \end{tabular}
+
+  \vspace{0.7em}
+  \small\muted{The recipe is new to the rating system. The user already has a rating history.}
+\end{frame}
+
+\begin{frame}{Introduction: How will we measure success?}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+    \textbf{Comparison points}
+    \begin{itemize}
+      \item Global mean for a population-wide prediction
+      \item Smoothed user mean for the reviewer's usual score
+      \item Ingredient-only Ridge for a prediction based on recipe content
+    \end{itemize}
+
+    \column{0.45\textwidth}
+    \textbf{Common test protocol}
+    \begin{itemize}
+      \item Select settings on validation data
+      \item Score the same 11,668 held-out ratings
+      \item Use MSE to penalize large misses, and report MAE in stars
+      \item Check errors by rating and test period
+    \end{itemize}
+  \end{columns}
+  \vspace{0.6em}
+  \small\muted{A two-star miss contributes four times the squared error of a one-star miss.}
+\end{frame}
+
+\begin{frame}{Data: From Food.com reviews to valid ratings}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.44\textwidth}
+    \textbf{231,637 recipes}\\
+    Recipe ID, publication date, ingredients
+    \medskip
+
+    \textbf{1,132,367 interactions}\\
+    User ID, recipe ID, review date, stars
+
+    \column{0.51\textwidth}
+    \textbf{Join by recipe ID and check dates}
+    \begin{itemize}
+      \item Normalize ingredient case and whitespace
+      \item Remove 60,847 zero ratings
+      \item Remove 1,226 ratings before publication
+    \end{itemize}
+    \textbf{\alert{1,070,294 valid ratings}}
+  \end{columns}
+  \vspace{1em}
+  \small\muted{Food.com Recipes and User Interactions, 2000--2018.}
+  \par\small\href{https://www.kaggle.com/datasets/shuyangli94/food-com-recipes-and-user-interactions}{Public data release}
+\end{frame}
+
+\begin{frame}{Data: Keep the calendar intact}
+  \renewcommand{\arraystretch}{1.45}
+  \begin{tabular}{@{}p{0.22\linewidth}r>{\raggedright\arraybackslash}p{0.48\linewidth}@{}}
+    \toprule
+    \textbf{Window} & \textbf{Valid ratings} & \textbf{Use} \\
+    \midrule
+    Early\newline\small Before Apr 25, 2010 & 748,910 & Fit models for validation \\
+    Middle\newline\small To Sep 10, 2012 & 160,830 & Score 24,252 eligible ratings. All middle ratings become history for final refitting. \\
+    Late\newline\small From Sep 11, 2012 & 160,554 & Score 11,668 eligible held-out ratings \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.65em}
+  \alert{\textbf{909,740 ratings for final refitting}} \quad Early + all middle ratings
+
+  \smallskip
+  \small\muted{A random row split could expose future user ratings or later reviews of an evaluation recipe. A first-year versus later test comparison checks sensitivity to time.}
+\end{frame}
+
+\begin{frame}{Data: Which reviews count as cold start?}
+  \begin{enumerate}
+    \item Find each recipe's earliest valid rating date across all users.
+    \item Retain reviews on that day in the evaluation window.
+    \item Require the reviewer to have a rating before the fitting cutoff.
+  \end{enumerate}
+  \vspace{0.7em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \textbf{Validation}\par
+    \texttt{is\_cold\_start\_eval = 1} marks the 24,252 rows used to choose model settings.
+    \column{0.48\textwidth}
+    \textbf{Test}\par
+    11,668 input rows and separate labels matched by \texttt{row\_id} for scoring.
+  \end{columns}
+  \vspace{0.75em}
+  \small\muted{The data records dates without times, so several reviews on a recipe's first day can qualify. Histories stay fixed at each cutoff.}
+\end{frame}
+
+\begin{frame}{Data: Most test ratings are five stars}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.61\textwidth}
+    \begin{tikzpicture}
+      \begin{axis}[
+        ybar, width=\linewidth, height=5.0cm, bar width=13pt,
+        xmin=0.45,xmax=5.55, ymin=0,ymax=88,
+        xtick={1,2,3,4,5}, ytick={0,20,40,60,80},
+        xlabel={Observed star rating}, ylabel={Share of test ratings (\%)},
+        ymajorgrids, grid style={gray!20}, axis lines=left,
+        tick label style={font=\small}, label style={font=\small},
+        nodes near coords, every node near coord/.append style={font=\scriptsize},
+        point meta=explicit symbolic]
+        \addplot[fill=vizblue,draw=none] coordinates {
+          (1,0.60) [0.6] (2,0.77) [0.8] (3,3.56) [3.6]
+          (4,18.79) [18.8] (5,76.29) [76.3]};
+      \end{axis}
+    \end{tikzpicture}
+    \column{0.34\textwidth}
+    {\Large\alert{8,901 / 11,668}}\\
+    test reviews give five stars.
+    \medskip
+
+    A high constant is a meaningful baseline. Lower-star misses can still carry substantial squared error.
+  \end{columns}
 \end{frame}

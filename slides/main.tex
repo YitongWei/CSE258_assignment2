@@ -5,19 +5,45 @@
 \input{theme.tex}
 
 \title{Can ingredients predict how an existing user will rate a new recipe?}
-\subtitle{CSE 258R Assignment 2 \textperiodcentered{} Food.com item cold start}
-% Names: replace the placeholders, or use \author{} to stay anonymous for peer grading.
-\author{Name 1 \textperiodcentered{} Name 2 \textperiodcentered{} Yan Xu}
+\subtitle{CSE 258R Assignment 2 \textperiodcentered{} Food.com}
+% Team roster on the cover.
+\author[]{\begin{tabular*}{\linewidth}{@{}p{0.28\linewidth}@{\extracolsep{\fill}}p{0.28\linewidth}p{0.28\linewidth}@{}}
+  \textbf{Yitong Wei} & \textbf{Yi Sun} & \textbf{Yan Xu} \\
+  200231331 & 200232344 & 200232386
+\end{tabular*}}
 \institute{UC San Diego}
 \date{Fall 2026}
 
 \begin{document}
 
-\maketitle
+\begin{frame}[plain,noframenumbering]
+  \vspace*{0.12cm}
+  \noindent\begin{minipage}[c]{0.60\linewidth}
+    \small\textbf{\insertsubtitle}\par
+    \vspace{0.18em}
+    \small\muted{\insertdate}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.32\linewidth}
+    \raggedleft
+    % Official single-color artwork from the UC San Diego campus logo kit.
+    \includegraphics[width=0.96\linewidth]{wyt/UCSanDiegoLogo-Blue.png}
+  \end{minipage}\par
+
+  \vspace{0.90cm}
+  \noindent{\usebeamercolor{frametitle}\color{frametitle.bg}%
+    \fontsize{24}{27}\selectfont\bfseries
+    \inserttitle\par}
+
+  \vspace{0.48cm}
+  \noindent{\usebeamercolor{frametitle}\color{frametitle.bg}\rule{\linewidth}{0.9pt}}\par
+  \vspace{0.47cm}
+  \noindent\insertauthor
+  \vspace*{0.2cm}
+\end{frame}
 
 % \partsubtitle{...}: grey line under the title on the next part's title page.
-\partsubtitle{The prediction task, the data, and a calendar that keeps the future out}
-\section{Opening and data protocol}       % Part 1, 0:00 - 7:00
+
+% Intro and Data (0:00 - 7:00) appear immediately after the cover.
 \input{wyt.tex}
 
 \partsubtitle{How far user habits and ingredients get on their own}
